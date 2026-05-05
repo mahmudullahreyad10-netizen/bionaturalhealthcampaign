@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() { return request.auth != null; }
+    function isEmailVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isAdmin() { 
+      return isEmailVerified() && (
+        request.auth.token.email.lower() == 'mahmudullahreyad10@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // Validation for Child
+    function isValidChild(data) {
+      let requiredFields = ['name', 'mobileNumber', 'registrationDate', 'gender', 'status', 'uniqueId', 'ownerId', 'ownerEmail'];
+      return data.keys().hasAll(requiredFields) &&
+             (data.keys().size() >= 8 && data.keys().size() <= 10) &&
+             data.name is string && data.name.size() <= 200 &&
+             data.mobileNumber is string && data.mobileNumber.size() <= 20 &&
+             (!('guardianName' in data) || (data.guardianName is string && data.guardianName.size() <= 200)) &&
+             (!('age' in data) || (data.age is int && data.age >= 0 && data.age <= 120)) &&
+             data.gender in ['Male', 'Female', 'Other'] &&
+             data.registrationDate == request.time &&
+             data.status in ['Active', 'Follow-up', 'Archived'] &&
+             data.uniqueId is string && data.uniqueId.size() <= 50 &&
+             data.ownerId == request.auth.uid &&
+             data.ownerEmail == request.auth.token.email;
+    }
+
+    // Validation for HealthRecord
+    function isValidHealthRecord(data) {
+      let requiredFields = ['visitDate', 'height', 'weight', 'nutritionStatus', 'concerns', 'recommendations', 'nextVisitDate'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().size() == requiredFields.size() &&
+             data.visitDate == request.time &&
+             data.height is number && data.height > 0 && data.height < 300 &&
+             data.weight is number && data.weight > 0 && data.weight < 500 &&
+             data.nutritionStatus in ['Normal', 'Underweight', 'Overweight'] &&
+             data.concerns is list && data.concerns.size() <= 20 &&
+             (data.concerns.size() == 0 || data.concerns[0] is string) &&
+             data.recommendations is string && data.recommendations.size() <= 2000 &&
+             data.nextVisitDate is timestamp;
+    }
+
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; 
+    }
+
+    match /children/{childId} {
+      allow create: if isEmailVerified() && isValidId(childId) && isValidChild(incoming());
+      allow list: if isAdmin();
+      allow get: if isAdmin() || (isEmailVerified() && existing().ownerId == request.auth.uid);
+      
+      allow update: if isAdmin() && isValidChild(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'guardianName', 'age', 'mobileNumber'])
+      );
+      allow delete: if isAdmin();
+
+      match /healthRecords/{recordId} {
+        allow create: if (isAdmin() || (isEmailVerified() && get(/databases/$(database)/documents/children/$(childId)).data.ownerId == request.auth.uid)) 
+                        && isValidId(recordId) && isValidHealthRecord(incoming());
+        allow read: if isAdmin() || (isEmailVerified() && get(/databases/$(database)/documents/children/$(childId)).data.ownerId == request.auth.uid);
+        allow update: if isAdmin() && isValidHealthRecord(incoming());
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}

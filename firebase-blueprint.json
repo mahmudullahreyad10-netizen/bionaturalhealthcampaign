@@ -1,0 +1,47 @@
+{
+  "entities": {
+    "Child": {
+      "title": "Child Record",
+      "description": "Records representing a registered child and their health information.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full name of the child" },
+        "guardianName": { "type": "string", "description": "Full name of the guardian" },
+        "mobileNumber": { "type": "string", "description": "Guardian's contact number" },
+        "age": { "type": "integer", "description": "Age of the child in years" },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "registrationDate": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["Active", "Follow-up", "Archived"] },
+        "uniqueId": { "type": "string", "description": "Human readable unique registration ID" },
+        "ownerId": { "type": "string", "description": "UID of the user who registered the child" },
+        "ownerEmail": { "type": "string", "description": "Email of the user who registered the child" }
+      },
+      "required": ["name", "mobileNumber", "registrationDate", "ownerId"]
+    },
+    "HealthRecord": {
+      "title": "Health Assessment",
+      "description": "Health assessment details for a child during a specific visit.",
+      "type": "object",
+      "properties": {
+        "visitDate": { "type": "string", "format": "date-time" },
+        "height": { "type": "number", "description": "Heigt in cm" },
+        "weight": { "type": "number", "description": "Weight in kg" },
+        "nutritionStatus": { "type": "string", "enum": ["Normal", "Underweight", "Overweight"] },
+        "concerns": { "type": "array", "items": { "type": "string" } },
+        "recommendations": { "type": "string" },
+        "nextVisitDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visitDate", "height", "weight"]
+    }
+  },
+  "firestore": {
+    "/children": {
+      "schema": "Child",
+      "description": "Collection of registered children."
+    },
+    "/children/{childId}/healthRecords": {
+      "schema": "HealthRecord",
+      "description": "Historical health records for a specific child."
+    }
+  }
+}
